@@ -14,18 +14,20 @@ This gap created the need for the code in this repository.
 * Mailhog: fake smtp server
 
 ## Build the proofpoint mock api
+Requires Node.js 26 or later and npm.
+
 ```
-pnpm clean && pnpm install && pnpm build
+npm ci && npm run build
 docker compose build --no-cache
 ```
 
 ## Usage (local development)
 Starts the fake smtp server and the mock api:
 ```
-pnpm dev
+npm run dev
 ```
 
-Send a PUT request to the /send api endpoint
+Send a POST request to the /send api endpoint
 e.g.
 ```
 curl --location 'http://localhost:3000/send' \
@@ -95,3 +97,25 @@ Any integer between `400` and `599` is accepted. The documented codes (`400`, `4
             - "7002:3000"
     ```
 2. Check emails: http://localhost:8025
+
+## Kubernetes security
+
+The production image runs as UID and GID `10001` and supports a read-only root filesystem. A Kubernetes deployment can use the following settings:
+
+```yaml
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+containers:
+  - name: proofpoint-mock
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+```
+
+Set resource requests and limits, an appropriate namespace, and a trusted image registry in the deployment. When using an image digest, update it after publishing the new image.

@@ -1,39 +1,24 @@
-# Dockerfile to run the NestJS proofpoint-mock API using pnpm
-
-ARG NODE_VERSION=22.14.0
-FROM node:${NODE_VERSION}-alpine AS alpine
-
-# Setup pnpm on the alpine base
-FROM alpine AS base
-
-# Enable and prepare pnpm via Corepack (bundled with Node.js >=16.13)
-RUN corepack enable && corepack prepare pnpm@9 --activate
-
-# Build the project
-FROM base AS builder
-
-# Create app directory
+ARG NODE_VERSION=26.15.1
+FROM node:${NODE_VERSION}-alpine AS base
 WORKDIR /app
+COPY package.json package-lock.json ./
 
-# Install dependencies with pnpm; leverage lockfile if present
-COPY package.json pnpm-lock.yaml* ./
-RUN pnpm install --prefer-offline --strict-peer-dependencies=false
+FROM base AS dependencies
+RUN npm ci --omit=dev
 
-# Copy source
+FROM base AS builder
+RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
+RUN npm run build
 
-# Nest runner
-FROM base AS runner
-
+FROM node:${NODE_VERSION}-alpine AS runner
 WORKDIR /app
-COPY --from=builder /app .
-
-# Expose API port
-ARG PORT=3000
-ENV PORT=${PORT}
 ENV NODE_ENV=production
-EXPOSE ${PORT}
-
-# Start the application (ts-node is in devDependencies)
-CMD ["pnpm", "start"]
+ENV PORT=3000
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
+COPY package.json ./
+USER 10001:10001
+EXPOSE 3000
+CMD ["node", "dist/main.js"]
